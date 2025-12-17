@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quizlit.ai</title>
+
+<style>
+:root{
+  --bg:#ffffff;--text:#111;--card:#f3f4f6;--accent:#4f46e5;
+}
+body.dark{
+  --bg:#0f172a;--text:#e5e7eb;--card:#1e293b;--accent:#6366f1;
+}
+*{box-sizing:border-box;font-family:Segoe UI,sans-serif}
+body{margin:0;background:var(--bg);color:var(--text)}
+header{display:flex;justify-content:space-between;padding:15px}
+.logo{font-size:1.6rem;font-weight:bold;color:var(--accent)}
+button,input,textarea{
+  padding:10px;border-radius:8px;border:1px solid #ccc;margin:5px 0;
+}
+button{background:var(--accent);color:white;border:none;cursor:pointer}
+.section{padding:40px 20px;max-width:1000px;margin:auto}
+.card{background:var(--card);padding:20px;border-radius:12px;margin:15px 0}
+.flashcard{cursor:pointer}
+.flashcard .back{display:none;font-weight:bold;color:var(--accent)}
+.subject{cursor:pointer;padding:10px;border-radius:8px;background:var(--card);margin:5px 0}
+footer{text-align:center;padding:20px;background:var(--card)}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">Quizlit.ai</div>
+  <button onclick="toggleTheme()">🌙 / ☀️</button>
+</header>
+
+<!-- LOGIN -->
+<section class="section" id="auth">
+  <div class="card">
+    <h2>Login / Sign Up</h2>
+    <input id="username" placeholder="Username">
+    <button onclick="login()">Enter</button>
+  </div>
+</section>
+
+<!-- APP -->
+<section class="section" id="app" style="display:none">
+
+<h2>👋 Welcome, <span id="user"></span></h2>
+
+<div class="card">
+  <h3>Add Subject</h3>
+  <input id="subjectName" placeholder="Subject name">
+  <button onclick="addSubject()">Add</button>
+</div>
+
+<div class="card">
+  <h3>Your Subjects</h3>
+  <div id="subjects"></div>
+</div>
+
+<div class="card">
+  <h3 id="currentSubject">Select a subject</h3>
+  <textarea id="notes" placeholder="Paste notes here..."></textarea>
+  <button onclick="generate()">Generate Flashcards & Quiz</button>
+</div>
+
+<div class="card">
+  <h3>📘 Flashcards</h3>
+  <div id="flashcards"></div>
+</div>
+
+<div class="card">
+  <h3>📝 Quiz</h3>
+  <div id="quiz"></div>
+  <button onclick="submitQuiz()">Submit Quiz</button>
+  <p id="score"></p>
+</div>
+
+<div class="card">
+  <h3>📊 Progress</h3>
+  Attempts: <span id="attempts">0</span><br>
+  Best Score: <span id="best">0</span>
+</div>
+
+</section>
+
+<footer>
+<p>© 2025 Quizlit.ai</p>
+<p>Created by <strong>Pranav Shetye</strong></p>
+<p>Feedback: pranavshetye101111@gmail.com</p>
+</footer>
+
+<script>
+let users = JSON.parse(localStorage.getItem("quizlitUsers")) || {};
+let currentUser = null;
+let currentSubject = null;
+let answers = [];
+
+function toggleTheme(){
+  document.body.classList.toggle("dark");
+}
+
+function login(){
+  const u = document.getElementById("username").value.trim();
+  if(!u) return;
+  if(!users[u]) users[u] = {subjects:{}};
+  currentUser = u;
+  localStorage.setItem("quizlitUsers",JSON.stringify(users));
+  document.getElementById("user").innerText = u;
+  document.getElementById("auth").style.display="none";
+  document.getElementById("app").style.display="block";
+  renderSubjects();
+}
+
+function addSubject(){
+  const s = document.getElementById("subjectName").value.trim();
+  if(!s) return;
+  users[currentUser].subjects[s] = {notes:"",scores:[]};
+  save();
+  renderSubjects();
+}
+
+function renderSubjects(){
+  const box = document.getElementById("subjects");
+  box.innerHTML="";
+  Object.keys(users[currentUser].subjects).forEach(s=>{
+    box.innerHTML += `<div class="subject" onclick="selectSubject('${s}')">${s}</div>`;
+  });
+}
+
+function selectSubject(s){
+  currentSubject = s;
+  document.getElementById("currentSubject").innerText = s;
+  document.getElementById("notes").value = users[currentUser].subjects[s].notes;
+  updateProgress();
+}
+
+function generate(){
+  const text = document.getElementById("notes").value;
+  users[currentUser].subjects[currentSubject].notes = text;
+  save();
+
+  const sentences = text.split(".").filter(x=>x.trim().length>5);
+  answers=[];
+
+  document.getElementById("flashcards").innerHTML = sentences.map((s,i)=>`
+    <div class="card flashcard" onclick="flip(this)">
+      <div class="front">Flashcard ${i+1}</div>
+      <div class="back">${s.trim()}</div>
+    </div>`).join("");
+
+  document.getElementById("quiz").innerHTML = sentences.slice(0,5).map((s,i)=>{
+    answers.push("A");
+    return `
+    <p>Q${i+1}: This is about?</p>
+    <label><input type="radio" name="q${i}" value="A">${s.slice(0,20)}...</label><br>
+    <label><input type="radio" name="q${i}" value="B">Other</label><br>
+    `;
+  }).join("");
+}
+
+function flip(c){
+  c.querySelector(".front").style.display="none";
+  c.querySelector(".back").style.display="block";
+}
+
+function submitQuiz(){
+  let score=0;
+  answers.forEach((a,i)=>{
+    const r=document.querySelector(`input[name="q${i}"]:checked`);
+    if(r && r.value===a) score++;
+  });
+  document.getElementById("score").innerText=`Score: ${score}/${answers.length}`;
+  users[currentUser].subjects[currentSubject].scores.push(score);
+  save();
+  updateProgress();
+}
+
+function updateProgress(){
+  const sc = users[currentUser].subjects[currentSubject].scores;
+  document.getElementById("attempts").innerText = sc.length;
+  document.getElementById("best").innerText = sc.length ? Math.max(...sc) : 0;
+}
+
+function save(){
+  localStorage.setItem("quizlitUsers",JSON.stringify(users));
+}
+</script>
+
+</body>
+</html>
